@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api, setToken } from '../api';
+import { APP_BASE, ApiError, api, setToken } from '../api';
 import { tg } from '../tg';
 import { LoginGate, SESSION_KEY } from './LoginGate';
 import { adm, errText, type AdminUser } from './adminApi';
@@ -46,7 +46,7 @@ export default function Admin() {
     <div className="adm">
       <header className="a-head">
         <b>Админка</b>
-        <span className="a-links"><a href="/">В приложение</a>{!viaTelegram && <button className="ghost" onClick={logout}>Выйти</button>}</span>
+        <span className="a-links"><a href={APP_BASE}>В приложение</a>{!viaTelegram && <button className="ghost" onClick={logout}>Выйти</button>}</span>
       </header>
       <nav className="a-tabs">
         {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : 'ghost'} onClick={() => setTab(k)}>{l}</button>)}

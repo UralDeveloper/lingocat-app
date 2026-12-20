@@ -1,0 +1,6 @@
+# Фрагмент для блока https://9-247-58-109.sslip.io:8443 в /etc/caddy/Caddyfile.
+# Вставить ПЕРЕД общим `reverse_proxy 127.0.0.1:51830` (рядом с другими handle).
+# Префикс /tgLang срезается, сервер приложения работает на корне.
+	handle_path /tgLang/* {
+		reverse_proxy 127.0.0.1:3055
+	}

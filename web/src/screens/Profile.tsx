@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, type Me } from '../api';
+import { APP_BASE, api, type Me } from '../api';
 import { tg } from '../tg';
 import { Stats } from './Home';
 
@@ -45,7 +45,7 @@ export function Profile({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
           <button className="block ghost" disabled={adBusy || me.adsLeft <= 0} onClick={watchAd}>Посмотреть рекламу (+1 энергия)</button>
         </div>
       )}
-      {me.isAdmin && <a className="card block" style={{ display: 'block', textAlign: 'center' }} href="/admin">Админка</a>}
+      {me.isAdmin && <a className="card block" style={{ display: 'block', textAlign: 'center' }} href={`${APP_BASE}admin`}>Админка</a>}
       {msg && <p className="center hint">{msg}</p>}
     </div>
   );

@@ -7,7 +7,9 @@ export class ApiError extends Error {
   constructor(public status: number, public data: any) { super(data?.error ?? `HTTP ${status}`); }
 }
 
-const BASE: string = import.meta.env.VITE_API_URL ?? '/api';
+// База берётся из base сборки: на корне '/api', под подпутём '/tgLang/api'
+export const APP_BASE: string = import.meta.env.BASE_URL;
+const BASE: string = import.meta.env.VITE_API_URL ?? `${APP_BASE}api`;
 
 // Относительные адреса аудио (/audio/...) ведут на сервер API
 export const assetUrl = (u: string | null | undefined) => (u && u.startsWith('/') ? BASE + u : u ?? '');
