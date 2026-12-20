@@ -1,0 +1,11 @@
+[Unit]
+Description=Lingo Cat API и бот
+After=network-online.target
+
+[Service]
+ExecStart=%h/projects/tg-langSchool/ops/run-server.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,16 @@
+[Unit]
+Description=Lingo Cat: quick-туннель Cloudflare
+After=network-online.target lingocat-server.service
+
+[Service]
+Environment=PORT=3055
+ExecStart=%h/projects/tg-langSchool/ops/run-tunnel.sh
+# cloudflared пишет адрес в stderr; лог обнуляется при каждом старте
+StandardOutput=truncate:%h/lingocat-ops/tunnel.log
+# после старта обновить API_URL и перезапустить публикацию (сбой здесь не валит туннель)
+ExecStartPost=-/bin/bash -c '%h/projects/tg-langSchool/ops/update-api-url.sh --no-watch >> %h/lingocat-ops/update.log 2>&1 &'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
