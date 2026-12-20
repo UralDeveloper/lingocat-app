@@ -15,6 +15,14 @@ export const config = {
   premiumDays: int(env.PREMIUM_DAYS, 30),
   freeLessonsPerDay: int(env.FREE_LESSONS_PER_DAY, 5),
   adsPerDay: int(env.ADS_PER_DAY, 3),
+  webappUrl: env.WEBAPP_URL ?? '',
+  adminTelegramIds: (env.ADMIN_TELEGRAM_IDS ?? '').split(',').map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x > 0),
+  adminClaimSecret: env.ADMIN_CLAIM_SECRET ?? '',
+  corsOrigins: ['https://uraldeveloper.github.io', ...(env.CORS_ORIGINS ?? '').split(',').map((x) => x.trim()).filter(Boolean)],
+  audioDir: env.AUDIO_DIR ?? './data/audio',
+  reminderHour: int(env.REMINDER_HOUR, 15), // час по UTC
+  reminders: env.REMINDERS !== '0',
+  broadcastDelayMs: int(env.BROADCAST_DELAY_MS, 60),
 };
 
 export type Config = typeof config;

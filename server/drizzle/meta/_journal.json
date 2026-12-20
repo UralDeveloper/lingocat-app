@@ -8,6 +8,13 @@
       "when": 1797770944684,
       "tag": "0000_daffy_pandemic",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797774213963,
+      "tag": "0001_bumpy_ken_ellis",
+      "breakpoints": true
     }
   ]
 }

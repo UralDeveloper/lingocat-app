@@ -60,8 +60,8 @@ describe('оплата Stars', () => {
   it('successful_payment выдаёт premium и идемпотентен', async () => {
     const me = (await call('GET', '/me')).body;
     const upd = { message: { successful_payment: { invoice_payload: `premium:${me.id}`, telegram_payment_charge_id: 'c1', total_amount: 150 } } };
-    await handleUpdate(db, cfg, upd);
-    await handleUpdate(db, cfg, upd);
+    await handleUpdate(db, cfg, upd, async () => ({ ok: true }));
+    await handleUpdate(db, cfg, upd, async () => ({ ok: true }));
     const after = (await call('GET', '/me')).body;
     expect(after.premium.active).toBe(true);
     expect(after.premium.until - Date.now()).toBeLessThan(cfg.premiumDays * 86400000 + 1000);

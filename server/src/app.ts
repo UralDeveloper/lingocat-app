@@ -10,7 +10,11 @@ import { verifyInitData } from './lib/initData.js';
 import { readSession, signSession } from './lib/session.js';
 import { today, yesterday } from './lib/dates.js';
 import { adsToday, buildMe, getPremiumUntil, getUsage } from './lib/usage.js';
-import { createPremiumInvoice } from './bot.js';
+import { createReadStream, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createPremiumInvoice, makeSender } from './bot.js';
+import { registerAdmin, type Sender } from './admin.js';
+import { isAdminUser } from './lib/admin.js';
 
 declare module 'fastify' {
   interface FastifyRequest { userId: number }
@@ -19,13 +23,18 @@ declare module 'fastify' {
 const scheduler = fsrs();
 const NEW_PER_SESSION = 10;
 
-export function buildApp(db: Db, cfg: Config) {
+export function buildApp(db: Db, cfg: Config, deps: { send?: Sender } = {}) {
   const app = Fastify({ logger: process.env.NODE_ENV !== 'test' });
-  app.register(cors, { origin: true });
+  // Разрешены только известные источники: фронт на Pages и локальная разработка
+  const allowed = (o: string) => cfg.corsOrigins.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+  app.register(cors, {
+    origin: (origin, cb) => cb(null, !origin || allowed(origin)),
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+  });
 
   // Авторизация по Bearer-токену сессии (кроме /auth и /health)
   app.addHook('preHandler', async (req, reply) => {
-    if (req.url === '/auth' || req.url === '/health') return;
+    if (req.method === 'OPTIONS' || req.url === '/auth' || req.url === '/health' || req.url.startsWith('/audio/')) return;
     const h = req.headers.authorization ?? '';
     try {
       req.userId = await readSession(h.replace(/^Bearer /, ''), cfg.jwtSecret);
@@ -56,7 +65,19 @@ export function buildApp(db: Db, cfg: Config) {
     return { token: await signSession(userId!, cfg.jwtSecret), me: buildMe(db, cfg, userId!) };
   });
 
-  app.get('/me', async (req) => buildMe(db, cfg, req.userId));
+  app.get('/me', async (req) => ({ ...buildMe(db, cfg, req.userId), isAdmin: isAdminUser(db, cfg, req.userId) }));
+
+  // Аудио: только файлы с именем-хешем
+  app.get('/audio/:file', async (req, reply) => {
+    const file = String((req.params as any).file);
+    if (!/^[a-f0-9]{32}\.(mp3|ogg)$/.test(file)) return reply.code(404).send({ error: 'not found' });
+    const path = resolve(cfg.audioDir, file);
+    if (!existsSync(path)) return reply.code(404).send({ error: 'not found' });
+    return reply.header('content-type', file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/ogg')
+      .header('cache-control', 'public, max-age=31536000, immutable').send(createReadStream(path));
+  });
+
+  registerAdmin(app, db, cfg, deps.send ?? makeSender(cfg));
 
   app.get('/courses', async (req) => {
     const done = new Set(db.select({ l: s.lessonProgress.lessonId }).from(s.lessonProgress)
@@ -188,6 +209,7 @@ export function buildApp(db: Db, cfg: Config) {
 
   app.setErrorHandler((err: any, _req, reply) => {
     if (err?.name === 'ZodError') return reply.code(400).send({ error: 'bad_request', details: err.issues });
+    if (String(err?.code).startsWith('SQLITE_CONSTRAINT')) return reply.code(409).send({ error: 'conflict' });
     reply.send(err);
   });
 

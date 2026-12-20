@@ -14,6 +14,9 @@ export const users = sqliteTable('users', {
   xp: integer('xp').notNull().default(0),
   streak: integer('streak').notNull().default(0),
   lastActiveDate: text('last_active_date'), // YYYY-MM-DD
+  isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
+  muted: integer('muted', { mode: 'boolean' }).notNull().default(false), // напоминания отключены
+  lastReminderDate: text('last_reminder_date'), // YYYY-MM-DD
   createdAt: now(),
 });
 
@@ -107,7 +110,7 @@ export const subscriptions = sqliteTable('subscriptions', {
   id: id(),
   userId: integer('user_id').notNull().references(() => users.id),
   premiumUntil: integer('premium_until').notNull(),
-  source: text('source', { enum: ['stars'] }).notNull().default('stars'),
+  source: text('source', { enum: ['stars', 'admin'] }).notNull().default('stars'),
   chargeId: text('charge_id').unique(), // telegram_payment_charge_id, защита от повторов
   amount: integer('amount'),
   createdAt: now(),
