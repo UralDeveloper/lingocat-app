@@ -130,3 +130,21 @@ export const dailyUsage = sqliteTable('daily_usage', {
   lessonsCompleted: integer('lessons_completed').notNull().default(0),
   bonusEnergy: integer('bonus_energy').notNull().default(0),
 }, (t) => [unique().on(t.userId, t.date)]);
+
+// Вход в веб-админку через бота: одноразовый код (хранится только хэш)
+export const adminLogins = sqliteTable('admin_logins', {
+  id: id(),
+  codeHash: text('code_hash').notNull().unique(),
+  expiresAt: integer('expires_at').notNull(),
+  userId: integer('user_id'), // кто подтвердил в боте
+  consumedAt: integer('consumed_at'),
+  createdAt: now(),
+});
+
+// Сессии веб-админки (jti в токене), позволяют завершить сессию досрочно
+export const adminSessions = sqliteTable('admin_sessions', {
+  jti: text('jti').primaryKey(),
+  userId: integer('user_id').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  revokedAt: integer('revoked_at'),
+});

@@ -8,11 +8,11 @@ const db = createDb(config.dbPath);
 runMigrations(db);
 seed(db);
 
-const app = buildApp(db, config);
+const app = buildApp(db, config, { legacyRoutes: false });
 if (config.botToken && config.botPolling) startPolling(db, config, app.log);
 if (config.devAuth) app.log.warn('DEV_AUTH включён: вход без Telegram разрешён');
 
-app.listen({ port: config.port, host: '0.0.0.0' }).catch((e) => {
+app.listen({ port: config.port, host: config.host }).catch((e) => {
   app.log.error(e);
   process.exit(1);
 });

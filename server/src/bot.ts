@@ -5,6 +5,7 @@ import { subscriptions, userCards, users } from './db/schema.js';
 import type { Config } from './config.js';
 import { getPremiumUntil } from './lib/usage.js';
 import { today } from './lib/dates.js';
+import { confirmLogin } from './lib/adminLogin.js';
 
 export const api = (token: string, method: string, body: unknown) =>
   fetch(`https://api.telegram.org/bot${token}/${method}`, {
@@ -87,6 +88,14 @@ async function handleCommand(db: Db, cfg: Config, msg: any, call: Call) {
 
   switch (cmd) {
     case 'start':
+      if (arg.startsWith('login_')) {
+        // вход в веб-админку: подтверждает только админ; сам код в логи и ответы не попадает
+        if (!isAdmin) { await say('Эта функция только для администраторов.'); break; }
+        await say(confirmLogin(db, user.id, arg.slice(6)) === 'ok'
+          ? 'Вход в веб-админку подтверждён. Вернитесь на страницу входа. Если это были не вы, не открывайте чужие ссылки и сообщите разработчику.'
+          : 'Код входа устарел или уже использован. Запросите новый на странице входа.');
+        break;
+      }
       await say(`Мяу, ${user.firstName ?? 'друг'}! Я Lingo Cat, твой проводник в английский. 🐱\n\nКороткие уроки, слова с умным повторением и награды за каждый день занятий. Жми кнопку, и начнём!`,
         openButton(cfg, 'Открыть Lingo Cat'));
       break;

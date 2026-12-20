@@ -5,6 +5,10 @@ const int = (v: string | undefined, d: number) => (v ? Number(v) : d);
 
 export const config = {
   port: int(env.PORT, 3000),
+  host: env.HOST ?? '0.0.0.0',
+  trustProxy: env.TRUST_PROXY === '1',
+  webDir: env.WEB_DIR ?? '../web/dist',
+  botUsername: env.BOT_USERNAME ?? 'lingocat_bot',
   production: env.NODE_ENV === 'production',
   dbPath: env.DATABASE_PATH ?? './data/app.db',
   jwtSecret: env.JWT_SECRET ?? 'dev-secret-change-me',
@@ -18,7 +22,7 @@ export const config = {
   webappUrl: env.WEBAPP_URL ?? '',
   adminTelegramIds: (env.ADMIN_TELEGRAM_IDS ?? '').split(',').map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x > 0),
   adminClaimSecret: env.ADMIN_CLAIM_SECRET ?? '',
-  corsOrigins: ['https://uraldeveloper.github.io', ...(env.CORS_ORIGINS ?? '').split(',').map((x) => x.trim()).filter(Boolean)],
+  corsOrigins: [...(env.CORS_ORIGINS ?? '').split(',').map((x) => x.trim()).filter(Boolean)],
   audioDir: env.AUDIO_DIR ?? './data/audio',
   reminderHour: int(env.REMINDER_HOUR, 15), // час по UTC
   reminders: env.REMINDERS !== '0',

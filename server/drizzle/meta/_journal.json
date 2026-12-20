@@ -15,6 +15,13 @@
       "when": 1797774213963,
       "tag": "0001_bumpy_ken_ellis",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797775404763,
+      "tag": "0002_needy_ultron",
+      "breakpoints": true
     }
   ]
 }

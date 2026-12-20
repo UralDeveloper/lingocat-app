@@ -9,6 +9,7 @@ import type { Db } from './db/index.js';
 import * as s from './db/schema.js';
 import type { Config } from './config.js';
 import { isAdminUser } from './lib/admin.js';
+import { revokeSession } from './lib/adminLogin.js';
 import { audioUrlSchema, exerciseTypes, parsePayload } from './lib/exercises.js';
 import { getPremiumUntil } from './lib/usage.js';
 import { today } from './lib/dates.js';
@@ -40,6 +41,12 @@ export function registerAdmin(app: FastifyInstance, db: Db, cfg: Config, send: S
     });
 
     a.get('/me', async () => ({ admin: true }));
+
+    // Выход из веб-админки: токен перестаёт действовать сразу
+    a.post('/logout', async (req) => {
+      if (req.sessionJti) await revokeSession(db, req.sessionJti);
+      return { ok: true };
+    });
 
     a.get('/stats', async () => {
       const weekAgo = today(new Date(Date.now() - 6 * 86400000));

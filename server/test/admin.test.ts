@@ -15,7 +15,7 @@ const audioDir = mkdtempSync(join(tmpdir(), 'audio-'));
 const sent: [number, string][] = [];
 const cfg: Config = {
   ...config, devAuth: false, jwtSecret: 'test', botToken: 't:1', adminTelegramIds: [111], audioDir,
-  broadcastDelayMs: 0, webappUrl: 'https://example.github.io/app/', adminClaimSecret: 'sekret', reminderHour: 0,
+  broadcastDelayMs: 0, webappUrl: 'https://example.github.io/app/', adminClaimSecret: 'sekret', reminderHour: 0, corsOrigins: ['https://uraldeveloper.github.io'],
 };
 const db = createDb(':memory:');
 runMigrations(db);
