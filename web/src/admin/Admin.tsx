@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api } from '../api';
+import { ApiError, api, setToken } from '../api';
+import { tg } from '../tg';
+import { LoginGate, SESSION_KEY } from './LoginGate';
 import { adm, errText, type AdminUser } from './adminApi';
 import { Content } from './Content';
 import { VocabTab } from './Vocab';
@@ -9,24 +11,42 @@ const TABS = [['stats', 'Статистика'], ['content', 'Контент'], 
 type Tab = (typeof TABS)[number][0];
 
 export default function Admin() {
-  const [state, setState] = useState<'load' | 'ok' | 'denied' | 'error'>('load');
+  const [state, setState] = useState<'load' | 'login' | 'ok' | 'denied' | 'error'>('load');
   const [tab, setTab] = useState<Tab>('stats');
   const [selected, setSelected] = useState<Map<number, string>>(new Map());
 
-  useEffect(() => {
-    api.login().then(() => adm.me()).then(() => setState('ok'))
-      .catch((e) => setState(e instanceof ApiError && e.status === 403 ? 'denied' : 'error'));
-  }, []);
+  const viaTelegram = !!tg?.initData;
+  const check = useCallback(() => adm.me().then(() => setState('ok'))
+    .catch((e) => setState(e instanceof ApiError && e.status === 403 ? 'denied' : 'login')), []);
 
+  useEffect(() => {
+    if (viaTelegram) {
+      api.login().then(() => adm.me()).then(() => setState('ok'))
+        .catch((e) => setState(e instanceof ApiError && e.status === 403 ? 'denied' : 'error'));
+      return;
+    }
+    // вне Telegram: сохранённая сессия или вход через бота
+    const t = sessionStorage.getItem(SESSION_KEY);
+    if (!t) { setState('login'); return; }
+    setToken(t);
+    check();
+  }, [viaTelegram, check]);
+
+  const logout = async () => {
+    try { await adm.logout(); } catch { /* сессия могла уже истечь */ }
+    sessionStorage.removeItem(SESSION_KEY); setToken(''); setState('login');
+  };
+
+  if (state === 'login') return <LoginGate onToken={() => setState('ok')} />;
   if (state === 'load') return <div className="adm"><p className="hint">Загрузка…</p></div>;
   if (state !== 'ok') return (
-    <div className="adm"><div className="card">{state === 'denied' ? 'Нет доступа к админке.' : 'Не удалось войти. Откройте админку из Telegram.'}</div></div>
+    <div className="adm"><div className="card">{state === 'denied' ? 'Нет доступа к админке.' : 'Не удалось войти. Попробуйте позже.'}</div></div>
   );
   return (
     <div className="adm">
       <header className="a-head">
         <b>Админка</b>
-        <a href={location.pathname}>В приложение</a>
+        <span className="a-links"><a href="/">В приложение</a>{!viaTelegram && <button className="ghost" onClick={logout}>Выйти</button>}</span>
       </header>
       <nav className="a-tabs">
         {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : 'ghost'} onClick={() => setTab(k)}>{l}</button>)}

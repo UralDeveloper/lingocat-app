@@ -24,3 +24,9 @@
   .a-grid { grid-template-columns: repeat(5, 1fr); }
   .adm { padding: 20px; }
 }
+.a-login { max-width: 360px; margin: 10vh auto 0; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.a-btn { display: inline-block; padding: 12px 18px; border-radius: 12px; background: var(--btn); color: var(--btn-text); text-decoration: none; }
+.a-qr { border-radius: 10px; background: #fff; padding: 4px; }
+.a-links { display: flex; gap: 12px; align-items: center; }
+.a-head button { padding: 6px 12px; }
+@media (min-width: 720px) { .a-login { margin-top: 15vh; } }

@@ -1,6 +1,7 @@
 import { tg } from './tg';
 
 let token = '';
+export const setToken = (t: string) => { token = t; };
 
 export class ApiError extends Error {
   constructor(public status: number, public data: any) { super(data?.error ?? `HTTP ${status}`); }

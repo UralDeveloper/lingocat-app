@@ -45,7 +45,7 @@ export function Profile({ me, onMe }: { me: Me; onMe: (m: Me) => void }) {
           <button className="block ghost" disabled={adBusy || me.adsLeft <= 0} onClick={watchAd}>Посмотреть рекламу (+1 энергия)</button>
         </div>
       )}
-      {me.isAdmin && <a className="card block" style={{ display: 'block', textAlign: 'center' }} href="?page=admin">Админка</a>}
+      {me.isAdmin && <a className="card block" style={{ display: 'block', textAlign: 'center' }} href="/admin">Админка</a>}
       {msg && <p className="center hint">{msg}</p>}
     </div>
   );
