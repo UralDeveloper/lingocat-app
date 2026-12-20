@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { assetUrl } from '../api';
+import { assetUrl } from './http';
 import { adm, errText, type Vocab } from './adminApi';
 
 const empty = { word: '', translation: '', transcription: '', example: '', audioUrl: '' };

@@ -48,7 +48,7 @@ export interface Me {
   id: number; firstName: string | null; xp: number; streak: number;
   premium: { active: boolean; until: number | null };
   energy: { unlimited: boolean; total: number; used: number; left: number | null };
-  adsLeft: number; isAdmin?: boolean;
+  adsLeft: number;
 }
 export interface Course { id: number; title: string; level: string; units: { id: number; title: string; lessons: { id: number; title: string; xpReward: number; completed: boolean }[] }[] }
 export interface Exercise { id: number; type: string; prompt: string; payload: any; audioUrl: string | null }

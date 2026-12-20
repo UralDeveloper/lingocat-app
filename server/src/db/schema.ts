@@ -131,20 +131,23 @@ export const dailyUsage = sqliteTable('daily_usage', {
   bonusEnergy: integer('bonus_energy').notNull().default(0),
 }, (t) => [unique().on(t.userId, t.date)]);
 
-// Вход в веб-админку через бота: одноразовый код (хранится только хэш)
-export const adminLogins = sqliteTable('admin_logins', {
+// Аккаунты веб-админки (вход по логину и паролю, не связан с Telegram)
+export const adminAccounts = sqliteTable('admin_accounts', {
   id: id(),
-  codeHash: text('code_hash').notNull().unique(),
-  expiresAt: integer('expires_at').notNull(),
-  userId: integer('user_id'), // кто подтвердил в боте
-  consumedAt: integer('consumed_at'),
+  login: text('login').notNull().unique(),
+  passwordHash: text('password_hash').notNull(), // scrypt$N$r$p$соль$хэш
   createdAt: now(),
+  lastLoginAt: integer('last_login_at'),
 });
 
-// Сессии веб-админки (jti в токене), позволяют завершить сессию досрочно
+// Сессии веб-админки: в cookie случайный токен, в базе только его sha256
 export const adminSessions = sqliteTable('admin_sessions', {
-  jti: text('jti').primaryKey(),
-  userId: integer('user_id').notNull(),
+  id: id(),
+  tokenHash: text('token_hash').notNull().unique(),
+  accountId: integer('account_id').notNull().references(() => adminAccounts.id),
+  createdAt: integer('created_at').notNull(),
   expiresAt: integer('expires_at').notNull(),
   revokedAt: integer('revoked_at'),
+  ip: text('ip'),
+  userAgent: text('user_agent'),
 });

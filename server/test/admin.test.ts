@@ -7,15 +7,15 @@ import { handleUpdate, runReminders } from '../src/bot.js';
 import { config, type Config } from '../src/config.js';
 import { signSession } from '../src/lib/session.js';
 import * as s from '../src/db/schema.js';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const audioDir = mkdtempSync(join(tmpdir(), 'audio-'));
 const sent: [number, string][] = [];
 const cfg: Config = {
-  ...config, devAuth: false, jwtSecret: 'test', botToken: 't:1', adminTelegramIds: [111], audioDir,
-  broadcastDelayMs: 0, webappUrl: 'https://example.github.io/app/', adminClaimSecret: 'sekret', reminderHour: 0, corsOrigins: ['https://uraldeveloper.github.io'],
+  ...config, devAuth: false, jwtSecret: 'test', botToken: 't:1', audioDir, setupCodeFile: join(audioDir, 'setup_code'),
+  broadcastDelayMs: 0, webappUrl: 'https://example.github.io/app/', reminderHour: 0, corsOrigins: ['https://uraldeveloper.github.io'],
 };
 const db = createDb(':memory:');
 runMigrations(db);
@@ -27,29 +27,26 @@ async function login(tgId: number) {
   if (!u) u = db.insert(s.users).values({ tgId, firstName: `u${tgId}`, username: `user${tgId}` }).returning().get();
   return { id: u.id, headers: { authorization: `Bearer ${await signSession(u.id, cfg.jwtSecret)}` } };
 }
-const admin = await login(111);
+// админ: аккаунт по логину и паролю, сессия в cookie + заголовок CSRF
+const code = readFileSync(cfg.setupCodeFile, 'utf8').trim();
+const setupRes = await app.inject({ method: 'POST', url: '/admin/setup', headers: { 'x-requested-with': 'lingocat-admin' }, payload: { code, login: 'owner', password: 'correct horse battery' } });
+const admin = { id: 0, headers: { cookie: String(setupRes.headers['set-cookie']).split(';')[0], 'x-requested-with': 'lingocat-admin' } as Record<string, string> };
 const plain = await login(222);
 const req = (who: { headers: Record<string, string> }, method: string, url: string, payload?: unknown) =>
   app.inject({ method: method as any, url, payload: payload as any, headers: who.headers });
 const j = async (r: ReturnType<typeof req>) => { const x = await r; return { code: x.statusCode, body: x.json() }; };
 
-describe('права админа', () => {
-  it('без токена 401, обычный пользователь 403 на всех /admin/*', async () => {
-    expect((await app.inject({ method: 'GET', url: '/admin/stats' })).statusCode).toBe(401);
+describe('доступ к админке', () => {
+  it('без сессии 401 на всех /admin/*, токен Mini App не подходит, с сессией 200', async () => {
+    const csrf = { 'x-requested-with': 'lingocat-admin' };
     for (const [m, u] of [['GET', '/admin/stats'], ['GET', '/admin/tree'], ['GET', '/admin/users'], ['POST', '/admin/courses'], ['POST', '/admin/broadcast'], ['POST', '/admin/audio'], ['GET', '/admin/vocab']]) {
-      expect((await req(plain, m, u, m === 'POST' ? {} : undefined)).statusCode, `${m} ${u}`).toBe(403);
+      expect((await app.inject({ method: m as any, url: u, headers: csrf, payload: m === 'POST' ? {} : undefined })).statusCode, `${m} ${u}`).toBe(401);
+      expect((await req(plain, m, u, m === 'POST' ? {} : undefined)).statusCode, `app ${m} ${u}`).toBe(m === 'GET' ? 401 : 403);
     }
     expect((await req(admin, 'GET', '/admin/stats')).statusCode).toBe(200);
   });
-  it('/me показывает isAdmin', async () => {
-    expect((await j(req(admin, 'GET', '/me'))).body.isAdmin).toBe(true);
-    expect((await j(req(plain, 'GET', '/me'))).body.isAdmin).toBe(false);
-  });
-  it('флаг is_admin в базе даёт доступ', async () => {
-    const u = await login(333);
-    expect((await req(u, 'GET', '/admin/stats')).statusCode).toBe(403);
-    db.update(s.users).set({ isAdmin: true }).where(eq(s.users.id, u.id)).run();
-    expect((await req(u, 'GET', '/admin/stats')).statusCode).toBe(200);
+  it('/me приложения не раскрывает признак админа', async () => {
+    expect((await j(req(plain, 'GET', '/me'))).body.isAdmin).toBeUndefined();
   });
   it('CORS: чужой origin не получает заголовок', async () => {
     const ok = await app.inject({ method: 'OPTIONS', url: '/courses', headers: { origin: 'https://uraldeveloper.github.io', 'access-control-request-method': 'GET' } });
@@ -133,7 +130,7 @@ describe('аудио', () => {
     expect((await upload(admin, 'a.mp3', Buffer.concat([Buffer.from('OggS'), Buffer.alloc(50)]))).json().url).toMatch(/\.ogg$/);
     expect((await upload(admin, 'a.mp3', Buffer.from('<?php echo 1; ?>'))).statusCode).toBe(415);
     expect((await upload(admin, 'a.mp3', Buffer.concat([Buffer.from('ID3'), Buffer.alloc(2 * 1024 * 1024)]))).statusCode).toBe(413);
-    expect((await upload(plain, 'a.mp3', Buffer.from('ID3....'))).statusCode).toBe(403);
+    expect((await upload(plain, 'a.mp3', Buffer.from('ID3....'))).statusCode).toBe(403); // без CSRF-заголовка и сессии
   });
   it('/audio не отдаёт произвольные имена', async () => {
     expect((await app.inject({ method: 'GET', url: '/audio/..%2Fapp.db' })).statusCode).toBe(404);
@@ -156,7 +153,7 @@ describe('пользователи, premium, статистика', () => {
   });
   it('статистика считает пользователей и активных', async () => {
     const st = (await j(req(admin, 'GET', '/admin/stats'))).body;
-    expect(st.users).toBeGreaterThanOrEqual(3);
+    expect(st.users).toBeGreaterThanOrEqual(1);
     expect(st).toHaveProperty('active7d');
     expect(st).toHaveProperty('adRewards');
   });
@@ -203,25 +200,13 @@ describe('бот', () => {
     await handleUpdate(db, cfg, msg(444, '/premium'), call);
     expect(last().text).toContain('Premium активен');
   });
-  it('/admin_claim работает один раз и только при пустом ADMIN_TELEGRAM_IDS', async () => {
-    db.update(s.users).set({ isAdmin: false }).run(); // сбрасываем админов из прошлых тестов
-    const open: Config = { ...cfg, adminTelegramIds: [] };
-    await handleUpdate(db, open, msg(555, '/admin_claim wrong'), call);
-    expect(db.select().from(s.users).where(eq(s.users.tgId, 555)).get()!.isAdmin).toBe(false);
-    await handleUpdate(db, cfg, msg(555, '/admin_claim sekret'), call); // в env уже есть админ
-    expect(db.select().from(s.users).where(eq(s.users.tgId, 555)).get()!.isAdmin).toBe(false);
-    await handleUpdate(db, open, msg(555, '/admin_claim sekret'), call);
-    expect(db.select().from(s.users).where(eq(s.users.tgId, 555)).get()!.isAdmin).toBe(true);
-    expect(calls.some((c) => c.method === 'deleteMessage')).toBe(true);
-    await handleUpdate(db, open, msg(556, '/admin_claim sekret'), call); // второй уже нельзя
-    expect(db.select().from(s.users).where(eq(s.users.tgId, 556)).get()!.isAdmin).toBe(false);
-  });
-  it('/admin только админу, чужие чаты и не-private игнорируются', async () => {
+  it('команд /admin и /admin_claim нет, не-private чаты игнорируются', async () => {
     const n = calls.length;
-    await handleUpdate(db, cfg, msg(444, '/admin'), call);
-    expect(last().text).not.toBe('Админка');
     await handleUpdate(db, cfg, msg(111, '/admin'), call);
-    expect(last().reply_markup.inline_keyboard[0][0].web_app.url).toContain('page=admin');
+    expect(last().text).toBe('Не знаю такой команды. /help');
+    await handleUpdate(db, cfg, msg(111, '/admin_claim x'), call);
+    expect(last().text).toBe('Не знаю такой команды. /help');
+    expect(calls.some((c) => c.method === 'deleteMessage')).toBe(false);
     const m = msg(111, '/start'); m.message.chat.type = 'group';
     const before = calls.length;
     await handleUpdate(db, cfg, m, call);

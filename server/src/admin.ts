@@ -8,8 +8,7 @@ import { resolve } from 'node:path';
 import type { Db } from './db/index.js';
 import * as s from './db/schema.js';
 import type { Config } from './config.js';
-import { isAdminUser } from './lib/admin.js';
-import { revokeSession } from './lib/adminLogin.js';
+import { authenticate, csrfOk, registerAdminAuth, type Setup } from './lib/adminAuth.js';
 import { audioUrlSchema, exerciseTypes, parsePayload } from './lib/exercises.js';
 import { getPremiumUntil } from './lib/usage.js';
 import { today } from './lib/dates.js';
@@ -31,22 +30,25 @@ const id = z.coerce.number().int().positive();
 const title = z.string().trim().min(1).max(200);
 const order = z.number().int().min(0).max(100000);
 
-export function registerAdmin(app: FastifyInstance, db: Db, cfg: Config, send: Sender) {
+export function registerAdmin(app: FastifyInstance, db: Db, cfg: Config, send: Sender, setup: Setup) {
   app.register(async (a) => {
     a.register(multipart, { limits: { fileSize: MAX_AUDIO, files: 1, fields: 0 } });
 
-    // Права проверяются на сервере для каждого запроса
+    // Админка не использует Bearer-токены приложения: общий хук авторизации пропускаем, проверка ниже
+    a.addHook('onRoute', (o) => { o.config = { ...(o.config as object), public: true } as any; });
+    a.addHook('onSend', async (_req, reply) => { reply.header('cache-control', 'no-store'); });
+
+    // Сессия проверяется на сервере для каждого запроса, кроме входа/настройки
     a.addHook('preHandler', async (req, reply) => {
-      if (!isAdminUser(db, cfg, req.userId)) return reply.code(403).send({ error: 'forbidden' });
+      if (!csrfOk(req, cfg)) return reply.code(403).send({ error: 'csrf' });
+      if ((req.routeOptions.config as any)?.adminPublic) return;
+      const me = authenticate(db, req);
+      if (!me) return reply.code(401).send({ error: 'unauthorized' });
+      req.adminId = me.aid;
+      req.adminSessionId = me.sid;
     });
 
-    a.get('/me', async () => ({ admin: true }));
-
-    // Выход из веб-админки: токен перестаёт действовать сразу
-    a.post('/logout', async (req) => {
-      if (req.sessionJti) await revokeSession(db, req.sessionJti);
-      return { ok: true };
-    });
+    registerAdminAuth(a, db, cfg, setup);
 
     a.get('/stats', async () => {
       const weekAgo = today(new Date(Date.now() - 6 * 86400000));
@@ -227,7 +229,7 @@ export function registerAdmin(app: FastifyInstance, db: Db, cfg: Config, send: S
         items: db.select().from(s.users).where(w).orderBy(desc(s.users.createdAt)).limit(q.limit).offset(q.offset).all()
           .map((u) => ({
             id: u.id, tgId: u.tgId, username: u.username, firstName: u.firstName, xp: u.xp, streak: u.streak,
-            lastActiveDate: u.lastActiveDate, muted: u.muted, isAdmin: u.isAdmin || cfg.adminTelegramIds.includes(u.tgId),
+            lastActiveDate: u.lastActiveDate, muted: u.muted,
             premiumUntil: premiumInfo(u.id),
           })),
       };

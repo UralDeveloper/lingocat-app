@@ -8,18 +8,17 @@ import type { Db } from './db/index.js';
 import * as s from './db/schema.js';
 import type { Config } from './config.js';
 import { verifyInitData } from './lib/initData.js';
-import { readSessionFull, signSession } from './lib/session.js';
-import { registerAdminLogin, sessionActive } from './lib/adminLogin.js';
+import { readSession, signSession } from './lib/session.js';
+import { makeSetup } from './lib/adminAuth.js';
 import { today, yesterday } from './lib/dates.js';
 import { adsToday, buildMe, getPremiumUntil, getUsage } from './lib/usage.js';
 import { createReadStream, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createPremiumInvoice, makeSender } from './bot.js';
 import { registerAdmin, type Sender } from './admin.js';
-import { isAdminUser } from './lib/admin.js';
 
 declare module 'fastify' {
-  interface FastifyRequest { userId: number; sessionJti?: string }
+  interface FastifyRequest { userId: number }
 }
 
 const scheduler = fsrs();
@@ -34,17 +33,16 @@ export function buildApp(db: Db, cfg: Config, deps: { send?: Sender; legacyRoute
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
+  // Код первичной настройки админки (если нет аккаунтов) создаётся один раз на процесс
+  const setup = makeSetup(db, cfg, app.log);
+
   const routes = async (app: FastifyInstance) => {
     // Авторизация по Bearer-токену сессии (кроме /auth и /health)
     app.addHook('preHandler', async (req, reply) => {
       if (req.method === 'OPTIONS' || (req.routeOptions.config as any)?.public) return;
       const h = req.headers.authorization ?? '';
       try {
-        const ses = await readSessionFull(h.replace(/^Bearer /, ''), cfg.jwtSecret);
-        // токен веб-админки отзывается выходом; обычные токены Mini App jti не имеют
-        if (ses.jti && !sessionActive(db, ses.jti)) throw new Error('revoked');
-        req.userId = ses.userId;
-        req.sessionJti = ses.jti;
+        req.userId = await readSession(h.replace(/^Bearer /, ''), cfg.jwtSecret);
       } catch {
         return reply.code(401).send({ error: 'unauthorized' });
       }
@@ -72,7 +70,7 @@ export function buildApp(db: Db, cfg: Config, deps: { send?: Sender; legacyRoute
       return { token: await signSession(userId!, cfg.jwtSecret), me: buildMe(db, cfg, userId!) };
     });
 
-    app.get('/me', async (req) => ({ ...buildMe(db, cfg, req.userId), isAdmin: isAdminUser(db, cfg, req.userId) }));
+    app.get('/me', async (req) => buildMe(db, cfg, req.userId));
 
     // Аудио: только файлы с именем-хешем
     app.get('/audio/:file', { config: { public: true } }, async (req, reply) => {
@@ -84,8 +82,7 @@ export function buildApp(db: Db, cfg: Config, deps: { send?: Sender; legacyRoute
         .header('cache-control', 'public, max-age=31536000, immutable').send(createReadStream(path));
     });
 
-    registerAdminLogin(app, db, cfg);
-    registerAdmin(app, db, cfg, deps.send ?? makeSender(cfg));
+    registerAdmin(app, db, cfg, deps.send ?? makeSender(cfg), setup);
 
     app.get('/courses', async (req) => {
       const done = new Set(db.select({ l: s.lessonProgress.lessonId }).from(s.lessonProgress)
@@ -227,13 +224,15 @@ export function buildApp(db: Db, cfg: Config, deps: { send?: Sender; legacyRoute
   });
 
   // Безопасные заголовки; X-Frame-Options не ставим, чтобы не мешать открытию в Telegram
-  app.addHook('onSend', async (_req, reply) => {
+  app.addHook('onSend', async (req, reply) => {
     reply.header('x-content-type-options', 'nosniff').header('referrer-policy', 'strict-origin-when-cross-origin');
+    if (/^\/(api\/)?admin(\/|\?|$)/.test(req.url)) reply.header('x-robots-tag', 'noindex, nofollow');
   });
 
   // Собранный фронт: хэшированные ассеты кэшируются навсегда, HTML всегда перепроверяется
   const webDir = resolve(cfg.webDir);
   const indexPath = join(webDir, 'index.html');
+  const adminPath = join(webDir, 'admin.html');
   if (existsSync(indexPath)) {
     app.register(fastifyStatic, {
       root: webDir,
@@ -246,7 +245,9 @@ export function buildApp(db: Db, cfg: Config, deps: { send?: Sender; legacyRoute
     app.setNotFoundHandler((req, reply) => {
       const path = req.url.split('?')[0];
       if (req.method === 'GET' && !path.startsWith('/api/') && !/\.[a-z0-9]+$/i.test(path)) {
-        return reply.code(200).header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(createReadStream(indexPath));
+        // админка — отдельная страница со своим бандлом, пользовательское приложение её код не грузит
+        const page = /^\/admin(\/|$)/.test(path) && existsSync(adminPath) ? adminPath : indexPath;
+        return reply.code(200).header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(createReadStream(page));
       }
       reply.code(404).send({ error: 'not found' });
     });

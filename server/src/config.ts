@@ -8,7 +8,9 @@ export const config = {
   host: env.HOST ?? '0.0.0.0',
   trustProxy: env.TRUST_PROXY === '1',
   webDir: env.WEB_DIR ?? '../web/dist',
-  botUsername: env.BOT_USERNAME ?? 'lingocat_bot',
+  // подпуть, под которым сервер стоит за прокси (например /tgLang); нужен для Path cookie админки
+  basePath: (env.BASE_PATH ?? '').replace(/\/+$/, ''),
+  setupCodeFile: env.SETUP_CODE_FILE ?? './data/setup_code',
   production: env.NODE_ENV === 'production',
   dbPath: env.DATABASE_PATH ?? './data/app.db',
   jwtSecret: env.JWT_SECRET ?? 'dev-secret-change-me',
@@ -20,8 +22,6 @@ export const config = {
   freeLessonsPerDay: int(env.FREE_LESSONS_PER_DAY, 5),
   adsPerDay: int(env.ADS_PER_DAY, 3),
   webappUrl: env.WEBAPP_URL ?? '',
-  adminTelegramIds: (env.ADMIN_TELEGRAM_IDS ?? '').split(',').map((x) => Number(x.trim())).filter((x) => Number.isInteger(x) && x > 0),
-  adminClaimSecret: env.ADMIN_CLAIM_SECRET ?? '',
   corsOrigins: [...(env.CORS_ORIGINS ?? '').split(',').map((x) => x.trim()).filter(Boolean)],
   audioDir: env.AUDIO_DIR ?? './data/audio',
   reminderHour: int(env.REMINDER_HOUR, 15), // час по UTC

@@ -24,9 +24,20 @@
   .a-grid { grid-template-columns: repeat(5, 1fr); }
   .adm { padding: 20px; }
 }
-.a-login { max-width: 360px; margin: 10vh auto 0; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.a-login { max-width: 360px; margin: 8vh auto 0; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .a-btn { display: inline-block; padding: 12px 18px; border-radius: 12px; background: var(--btn); color: var(--btn-text); text-decoration: none; }
 .a-qr { border-radius: 10px; background: #fff; padding: 4px; }
 .a-links { display: flex; gap: 12px; align-items: center; }
 .a-head button { padding: 6px 12px; }
 @media (min-width: 720px) { .a-login { margin-top: 15vh; } }
+.a-login { text-align: left; align-items: stretch; }
+.a-login h2 { margin: 0; text-align: center; }
+.a-login label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--hint); }
+.a-login button { width: 100%; }
+.a-login .hint, .a-login .a-err { margin: 0; }
+.a-login code { word-break: break-all; }
+.a-logo { font-size: 44px; text-align: center; line-height: 1; }
+.a-sess { padding: 6px 0; border-top: 1px solid var(--card); }
+.a-sess .hint { word-break: break-all; }
+.adm .card input:not([type=checkbox]):not([type=radio]) { background: var(--bg); border-color: color-mix(in srgb, var(--hint) 35%, transparent); }
+.adm .card input:focus { outline: none; border-color: var(--btn); }

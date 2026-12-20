@@ -1,11 +1,9 @@
-import { timingSafeEqual } from 'node:crypto';
 import { and, count, eq, lte, ne, or, isNull } from 'drizzle-orm';
 import type { Db } from './db/index.js';
 import { subscriptions, userCards, users } from './db/schema.js';
 import type { Config } from './config.js';
 import { getPremiumUntil } from './lib/usage.js';
 import { today } from './lib/dates.js';
-import { confirmLogin } from './lib/adminLogin.js';
 
 export const api = (token: string, method: string, body: unknown) =>
   fetch(`https://api.telegram.org/bot${token}/${method}`, {
@@ -34,18 +32,17 @@ export const makeSender = (cfg: Config) => async (chatId: number, text: string) 
   return { ok: r.ok, retryAfter: r.parameters?.retry_after };
 };
 
-export function appUrl(cfg: Config, admin = false): string | null {
+export function appUrl(cfg: Config): string | null {
   if (!cfg.webappUrl) return null;
   try {
     const u = new URL(cfg.webappUrl);
     if (u.protocol !== 'https:') return null;
-    if (admin) u.searchParams.set('page', 'admin');
     return u.toString();
   } catch { return null; }
 }
 
-const openButton = (cfg: Config, text: string, admin = false) => {
-  const url = appUrl(cfg, admin);
+const openButton = (cfg: Config, text: string) => {
+  const url = appUrl(cfg);
   return url ? { reply_markup: { inline_keyboard: [[{ text, web_app: { url } }]] } } : {};
 };
 
@@ -69,33 +66,16 @@ function upsertUser(db: Db, from: any) {
   return db.insert(users).values({ tgId: from.id, ...fields }).returning().get();
 }
 
-const claimFails = new Map<number, { n: number; at: number }>();
-
-function safeEqual(a: string, b: string) {
-  const x = Buffer.from(a), y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
 async function handleCommand(db: Db, cfg: Config, msg: any, call: Call) {
   const m = /^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec(msg.text.trim());
   if (!m) return;
   const cmd = m[1].toLowerCase();
-  const arg = (m[2] ?? '').trim();
   const chat_id = msg.chat.id;
   const say = (text: string, extra: object = {}) => call('sendMessage', { chat_id, text, ...extra });
   const user = upsertUser(db, msg.from);
-  const isAdmin = user.isAdmin || cfg.adminTelegramIds.includes(user.tgId);
 
   switch (cmd) {
     case 'start':
-      if (arg.startsWith('login_')) {
-        // вход в веб-админку: подтверждает только админ; сам код в логи и ответы не попадает
-        if (!isAdmin) { await say('Эта функция только для администраторов.'); break; }
-        await say(confirmLogin(db, user.id, arg.slice(6)) === 'ok'
-          ? 'Вход в веб-админку подтверждён. Вернитесь на страницу входа. Если это были не вы, не открывайте чужие ссылки и сообщите разработчику.'
-          : 'Код входа устарел или уже использован. Запросите новый на странице входа.');
-        break;
-      }
       await say(`Мяу, ${user.firstName ?? 'друг'}! Я Lingo Cat, твой проводник в английский. 🐱\n\nКороткие уроки, слова с умным повторением и награды за каждый день занятий. Жми кнопку, и начнём!`,
         openButton(cfg, 'Открыть Lingo Cat'));
       break;
@@ -129,25 +109,6 @@ async function handleCommand(db: Db, cfg: Config, msg: any, call: Call) {
       db.update(users).set({ muted: false }).where(eq(users.id, user.id)).run();
       await say('Напоминания включены, буду мяукать раз в день. 😸');
       break;
-    case 'admin':
-      if (isAdmin) await say('Админка', openButton(cfg, 'Открыть админку', true));
-      break;
-    case 'admin_claim': {
-      // Одноразовая привязка: только пока нет ни админов из env, ни админов в базе
-      const f = claimFails.get(user.tgId);
-      if (f && f.n >= 5 && Date.now() - f.at < 3600000) return;
-      const hasAdmin = cfg.adminTelegramIds.length > 0
-        || (db.select({ c: count() }).from(users).where(eq(users.isAdmin, true)).get()?.c ?? 0) > 0;
-      if (arg) Promise.resolve(call('deleteMessage', { chat_id, message_id: msg.message_id })).catch(() => {});
-      if (hasAdmin || !cfg.adminClaimSecret || !safeEqual(arg, cfg.adminClaimSecret)) {
-        claimFails.set(user.tgId, { n: (f && Date.now() - f.at < 3600000 ? f.n : 0) + 1, at: Date.now() });
-        await say('Неизвестная команда. /help');
-        return;
-      }
-      db.update(users).set({ isAdmin: true }).where(eq(users.id, user.id)).run();
-      await say('Готово: вы администратор. Админка по /admin.');
-      break;
-    }
     default:
       await say('Не знаю такой команды. /help');
   }

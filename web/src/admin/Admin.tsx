@@ -1,52 +1,44 @@
 import { useCallback, useEffect, useState } from 'react';
-import { APP_BASE, ApiError, api, setToken } from '../api';
-import { tg } from '../tg';
-import { LoginGate, SESSION_KEY } from './LoginGate';
+import { APP_BASE, setUnauthorizedHandler } from './http';
+import { LoginForm, SetupForm } from './Auth';
+import { Account } from './Account';
 import { adm, errText, type AdminUser } from './adminApi';
 import { Content } from './Content';
 import { VocabTab } from './Vocab';
 import './admin.css';
 
-const TABS = [['stats', 'Статистика'], ['content', 'Контент'], ['vocab', 'Слова'], ['users', 'Пользователи'], ['broadcast', 'Рассылка']] as const;
+const TABS = [['stats', 'Статистика'], ['content', 'Контент'], ['vocab', 'Слова'], ['users', 'Пользователи'], ['broadcast', 'Рассылка'], ['account', 'Аккаунт']] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Admin() {
-  const [state, setState] = useState<'load' | 'login' | 'ok' | 'denied' | 'error'>('load');
+  const [state, setState] = useState<'load' | 'setup' | 'login' | 'ok' | 'error'>('load');
+  const [setupAvailable, setSetupAvailable] = useState(true);
   const [tab, setTab] = useState<Tab>('stats');
   const [selected, setSelected] = useState<Map<number, string>>(new Map());
 
-  const viaTelegram = !!tg?.initData;
-  const check = useCallback(() => adm.me().then(() => setState('ok'))
-    .catch((e) => setState(e instanceof ApiError && e.status === 403 ? 'denied' : 'login')), []);
+  const check = useCallback(() => adm.state().then((s) => {
+    setSetupAvailable(s.setupAvailable);
+    setState(s.setupRequired && !s.authenticated ? 'setup' : s.authenticated ? 'ok' : 'login');
+  }).catch(() => setState('error')), []);
 
-  useEffect(() => {
-    if (viaTelegram) {
-      api.login().then(() => adm.me()).then(() => setState('ok'))
-        .catch((e) => setState(e instanceof ApiError && e.status === 403 ? 'denied' : 'error'));
-      return;
-    }
-    // вне Telegram: сохранённая сессия или вход через бота
-    const t = sessionStorage.getItem(SESSION_KEY);
-    if (!t) { setState('login'); return; }
-    setToken(t);
-    check();
-  }, [viaTelegram, check]);
+  useEffect(() => { check(); }, [check]);
+  // сессия закончилась или отозвана: на форму входа
+  useEffect(() => { setUnauthorizedHandler(() => setState('login')); }, []);
 
   const logout = async () => {
     try { await adm.logout(); } catch { /* сессия могла уже истечь */ }
-    sessionStorage.removeItem(SESSION_KEY); setToken(''); setState('login');
+    setTab('stats'); setState('login');
   };
 
-  if (state === 'login') return <LoginGate onToken={() => setState('ok')} />;
   if (state === 'load') return <div className="adm"><p className="hint">Загрузка…</p></div>;
-  if (state !== 'ok') return (
-    <div className="adm"><div className="card">{state === 'denied' ? 'Нет доступа к админке.' : 'Не удалось войти. Попробуйте позже.'}</div></div>
-  );
+  if (state === 'error') return <div className="adm"><div className="card">Не удалось связаться с сервером. <button onClick={check}>Повторить</button></div></div>;
+  if (state === 'setup') return <SetupForm available={setupAvailable} onDone={() => { setTab('stats'); setState('ok'); }} />;
+  if (state === 'login') return <LoginForm onDone={() => { setTab('stats'); setState('ok'); }} />;
   return (
     <div className="adm">
       <header className="a-head">
         <b>Админка</b>
-        <span className="a-links"><a href={APP_BASE}>В приложение</a>{!viaTelegram && <button className="ghost" onClick={logout}>Выйти</button>}</span>
+        <span className="a-links"><a href={APP_BASE}>В приложение</a><button className="ghost" onClick={logout}>Выйти</button></span>
       </header>
       <nav className="a-tabs">
         {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : 'ghost'} onClick={() => setTab(k)}>{l}</button>)}
@@ -57,6 +49,7 @@ export default function Admin() {
         {tab === 'vocab' && <VocabTab />}
         {tab === 'users' && <Users selected={selected} setSelected={setSelected} />}
         {tab === 'broadcast' && <Broadcast selected={selected} clear={() => setSelected(new Map())} />}
+        {tab === 'account' && <Account onLogout={logout} />}
       </main>
     </div>
   );
@@ -92,7 +85,7 @@ function Users({ selected, setSelected }: Sel) {
       {items.map((u) => (
         <div className="card" key={u.id}>
           <label className="a-line"><input type="checkbox" checked={selected.has(u.id)} onChange={() => toggle(u)} />
-            <b className="a-grow">{u.firstName ?? '—'} {u.username && <span className="hint">@{u.username}</span>} {u.isAdmin && '🛡'}</b></label>
+            <b className="a-grow">{u.firstName ?? '—'} {u.username && <span className="hint">@{u.username}</span>}</b></label>
           <div className="hint">ID {u.tgId} · XP {u.xp} · серия {u.streak} · был {u.lastActiveDate ?? '—'}{u.muted ? ' · без напоминаний' : ''}</div>
           <div className="a-line" style={{ marginTop: 8 }}>
             {u.premiumUntil

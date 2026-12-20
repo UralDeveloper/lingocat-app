@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { assetUrl } from '../api';
+import { assetUrl } from './http';
 import { adm, errText, type Ex } from './adminApi';
 
 export const TYPES: Record<string, string> = {
