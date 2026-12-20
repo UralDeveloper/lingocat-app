@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { assetUrl } from '../api';
 
 // Воспроизведение только по нажатию; без audio_url — речь браузера (en-US)
 export function AudioButton({ url, text, label = '🔊' }: { url?: string | null; text: string; label?: string }) {
@@ -6,7 +7,7 @@ export function AudioButton({ url, text, label = '🔊' }: { url?: string | null
   const play = () => {
     if (url) {
       ref.current?.pause();
-      ref.current = new Audio(url);
+      ref.current = new Audio(assetUrl(url));
       ref.current.play().catch(() => speak(text));
     } else speak(text);
   };

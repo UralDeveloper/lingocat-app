@@ -6,11 +6,17 @@ export class ApiError extends Error {
   constructor(public status: number, public data: any) { super(data?.error ?? `HTTP ${status}`); }
 }
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch((import.meta.env.VITE_API_URL ?? '/api') + path, {
+const BASE: string = import.meta.env.VITE_API_URL ?? '/api';
+
+// Относительные адреса аудио (/audio/...) ведут на сервер API
+export const assetUrl = (u: string | null | undefined) => (u && u.startsWith('/') ? BASE + u : u ?? '');
+
+export async function req<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
+  const form = body instanceof FormData;
+  const res = await fetch(BASE + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { ...(form ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data);
@@ -39,7 +45,7 @@ export interface Me {
   id: number; firstName: string | null; xp: number; streak: number;
   premium: { active: boolean; until: number | null };
   energy: { unlimited: boolean; total: number; used: number; left: number | null };
-  adsLeft: number;
+  adsLeft: number; isAdmin?: boolean;
 }
 export interface Course { id: number; title: string; level: string; units: { id: number; title: string; lessons: { id: number; title: string; xpReward: number; completed: boolean }[] }[] }
 export interface Exercise { id: number; type: string; prompt: string; payload: any; audioUrl: string | null }

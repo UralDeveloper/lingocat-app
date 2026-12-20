@@ -1,0 +1,26 @@
+.adm { max-width: 1000px; margin: 0 auto; padding: 12px 12px 40px; }
+.a-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 0 10px; font-size: 18px; }
+.a-head a { color: var(--link); font-size: 14px; }
+.a-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+.a-tabs button { white-space: nowrap; padding: 10px 14px; flex: none; }
+.a-tabs button.on { background: var(--btn); color: var(--btn-text); }
+.adm input, .adm select, .adm textarea { width: 100%; font: inherit; padding: 10px; border-radius: 10px; border: 2px solid var(--card); background: var(--card); color: var(--text); }
+.adm input[type=checkbox], .adm input[type=radio] { width: auto; }
+.a-form { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.a-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--hint); }
+.a-form label > input, .a-form label > select, .a-form label > textarea { color: var(--text); }
+.a-line { display: flex; gap: 8px; align-items: center; }
+.a-line label { flex-direction: row; }
+.a-grow { flex: 1; min-width: 0; text-align: left; }
+.a-nest { margin: 6px 0 0 12px; padding-left: 8px; border-left: 2px solid var(--hint); display: flex; flex-direction: column; gap: 6px; }
+.a-err { color: var(--bad); font-size: 14px; margin: 6px 0; }
+.a-days { width: 70px !important; }
+.a-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.a-grid .card { margin: 0; }
+.big2 { font-size: 32px; display: block; }
+.adm audio { width: 100%; margin-top: 4px; }
+.adm .card button { padding: 8px 12px; }
+@media (min-width: 720px) {
+  .a-grid { grid-template-columns: repeat(5, 1fr); }
+  .adm { padding: 20px; }
+}
