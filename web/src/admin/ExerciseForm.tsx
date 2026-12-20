@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { assetUrl } from './http';
 import { adm, errText, type Ex } from './adminApi';
+import { Err } from './ui';
 
 export const TYPES: Record<string, string> = {
   choice: 'Выбор ответа', listening: 'Аудирование', fill_blank: 'Пропуск в предложении',
@@ -61,7 +62,7 @@ export function ExerciseForm({ lessonId, ex, onDone, onCancel }: { lessonId: num
     } catch (e) { setErr(errText(e)); }
   };
   const answerSelect = (label: string, byIndex: boolean) => (
-    <label>{label}
+    <label className="adm-field">{label}
       <select value={s.answer ?? (byIndex ? '0' : '')} onChange={set('answer')}>
         {!byIndex && <option value="">—</option>}
         {opts.map((o, i) => <option key={i} value={byIndex ? String(i) : o}>{o}</option>)}
@@ -70,43 +71,43 @@ export function ExerciseForm({ lessonId, ex, onDone, onCancel }: { lessonId: num
   );
 
   return (
-    <div className="a-form">
-      <label>Тип
+    <div className="adm-form">
+      <label className="adm-field">Тип
         <select value={type} onChange={(e) => { setType(e.target.value); setS({}); }}>
           {Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </label>
-      <label>Задание<input value={prompt} onChange={(e) => setPrompt(e.target.value)} /></label>
-      {type === 'listening' && <label>Что произносится (для озвучки браузером)<input value={s.text ?? ''} onChange={set('text')} /></label>}
+      <label className="adm-field">Задание<input value={prompt} onChange={(e) => setPrompt(e.target.value)} /></label>
+      {type === 'listening' && <label className="adm-field">Что произносится (для озвучки браузером)<input value={s.text ?? ''} onChange={set('text')} /></label>}
       {type === 'listening' && (
-        <label>Аудио (mp3/ogg до 2 МБ)
+        <label className="adm-field">Аудио (mp3/ogg до 2 МБ)
           <input type="file" accept=".mp3,.ogg,audio/mpeg,audio/ogg" onChange={(e) => upload(e.target.files?.[0])} />
-          {audio && <span className="hint">{audio} <audio src={assetUrl(audio)} controls preload="none" /></span>}
+          {audio && <span className="adm-note">{audio} <audio src={assetUrl(audio)} controls preload="none" /></span>}
         </label>
       )}
-      {type === 'fill_blank' && <label>Предложение с пропуском ___<input value={s.sentence ?? ''} onChange={set('sentence')} /></label>}
+      {type === 'fill_blank' && <label className="adm-field">Предложение с пропуском ___<input value={s.sentence ?? ''} onChange={set('sentence')} /></label>}
       {['choice', 'listening', 'fill_blank'].includes(type) && (
         <>
-          <label>Варианты (по одному в строке)<textarea rows={4} value={s.options ?? ''} onChange={set('options')} /></label>
+          <label className="adm-field">Варианты (по одному в строке)<textarea rows={4} value={s.options ?? ''} onChange={set('options')} /></label>
           {answerSelect('Правильный ответ', type !== 'fill_blank')}
         </>
       )}
-      {type === 'match_pairs' && <label>Пары «слово = перевод», по одной в строке<textarea rows={5} value={s.pairs ?? ''} onChange={set('pairs')} /></label>}
+      {type === 'match_pairs' && <label className="adm-field">Пары «слово = перевод», по одной в строке<textarea rows={5} value={s.pairs ?? ''} onChange={set('pairs')} /></label>}
       {type === 'sentence_builder' && (
         <>
-          <label>Правильное предложение (слова через пробел)<input value={s.answer ?? ''} onChange={set('answer')} /></label>
-          <label>Лишние слова (необязательно)<input value={s.extra ?? ''} onChange={set('extra')} /></label>
+          <label className="adm-field">Правильное предложение (слова через пробел)<input value={s.answer ?? ''} onChange={set('answer')} /></label>
+          <label className="adm-field">Лишние слова (необязательно)<input value={s.extra ?? ''} onChange={set('extra')} /></label>
         </>
       )}
       {type === 'type_word' && (
         <>
-          <label>Правильный ответ<input value={s.answer ?? ''} onChange={set('answer')} /></label>
-          <label>Допустимые варианты через запятую<input value={s.accept ?? ''} onChange={set('accept')} /></label>
+          <label className="adm-field">Правильный ответ<input value={s.answer ?? ''} onChange={set('answer')} /></label>
+          <label className="adm-field">Допустимые варианты через запятую<input value={s.accept ?? ''} onChange={set('accept')} /></label>
         </>
       )}
-      <label>Порядок (пусто — в конец)<input type="number" min={0} value={order} onChange={(e) => setOrder(e.target.value)} /></label>
-      {err && <p className="a-err">{err}</p>}
-      <div className="row"><button onClick={save}>Сохранить</button><button className="ghost" onClick={onCancel}>Отмена</button></div>
+      <label className="adm-field">Порядок (пусто — в конец)<input type="number" min={0} value={order} onChange={(e) => setOrder(e.target.value)} /></label>
+      <Err>{err}</Err>
+      <div className="adm-actions"><button type="button" className="adm-btn adm-btn--accent" onClick={save}>Сохранить</button><button type="button" className="adm-btn adm-btn--gray" onClick={onCancel}>Отмена</button></div>
     </div>
   );
 }
