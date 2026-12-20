@@ -1,23 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
-import { APP_BASE, setUnauthorizedHandler } from './http';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Activity, BookOpen, Cat, Command, ExternalLink, Library, LogOut, Megaphone, Menu, RefreshCw, Search, ShieldCheck, Users as UsersIcon, type LucideIcon } from 'lucide-react';
+import { APP_BASE, req, setUnauthorizedHandler } from './http';
 import { LoginForm, SetupForm } from './Auth';
 import { Account } from './Account';
-import { adm, errText, type AdminUser } from './adminApi';
+import { adm } from './adminApi';
 import { Content } from './Content';
+import { Dashboard } from './Dashboard';
+import { Broadcast } from './Broadcast';
+import { Users } from './Users';
 import { VocabTab } from './Vocab';
+import { Avatar } from './ui';
 import './admin.css';
 
-const TABS = [['stats', 'Статистика'], ['content', 'Контент'], ['vocab', 'Слова'], ['users', 'Пользователи'], ['broadcast', 'Рассылка'], ['account', 'Аккаунт']] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = 'stats' | 'content' | 'vocab' | 'users' | 'broadcast' | 'account';
+const GROUPS: { title: string; items: [Tab, string, LucideIcon][] }[] = [
+  { title: 'Меню', items: [['stats', 'Статистика', Activity], ['content', 'Контент', BookOpen], ['vocab', 'Слова', Library], ['users', 'Пользователи', UsersIcon]] },
+  { title: 'Ещё', items: [['broadcast', 'Рассылка', Megaphone]] },
+  { title: 'Общее', items: [['account', 'Аккаунт', ShieldCheck]] },
+];
+const TITLES: Record<Tab, string> = { stats: 'Статистика', content: 'Контент', vocab: 'Слова', users: 'Пользователи', broadcast: 'Рассылка', account: 'Аккаунт' };
 
 export default function Admin() {
   const [state, setState] = useState<'load' | 'setup' | 'login' | 'ok' | 'error'>('load');
   const [setupAvailable, setSetupAvailable] = useState(true);
+  const [login, setLogin] = useState('');
   const [tab, setTab] = useState<Tab>('stats');
   const [selected, setSelected] = useState<Map<number, string>>(new Map());
 
   const check = useCallback(() => adm.state().then((s) => {
-    setSetupAvailable(s.setupAvailable);
+    setSetupAvailable(s.setupAvailable); setLogin(s.login ?? '');
     setState(s.setupRequired && !s.authenticated ? 'setup' : s.authenticated ? 'ok' : 'login');
   }).catch(() => setState('error')), []);
 
@@ -29,103 +40,110 @@ export default function Admin() {
     try { await adm.logout(); } catch { /* сессия могла уже истечь */ }
     setTab('stats'); setState('login');
   };
+  const entered = () => { setTab('stats'); check(); };
 
-  if (state === 'load') return <div className="adm"><p className="hint">Загрузка…</p></div>;
-  if (state === 'error') return <div className="adm"><div className="card">Не удалось связаться с сервером. <button onClick={check}>Повторить</button></div></div>;
-  if (state === 'setup') return <SetupForm available={setupAvailable} onDone={() => { setTab('stats'); setState('ok'); }} />;
-  if (state === 'login') return <LoginForm onDone={() => { setTab('stats'); setState('ok'); }} />;
+  if (state === 'load') return <div className="adm adm-auth"><p className="adm-note">Загрузка…</p></div>;
+  if (state === 'error') return <div className="adm adm-auth"><div className="adm-card adm-login">Не удалось связаться с сервером. <button type="button" className="adm-btn adm-btn--accent" onClick={check}>Повторить</button></div></div>;
+  if (state === 'setup') return <SetupForm available={setupAvailable} onDone={entered} />;
+  if (state === 'login') return <LoginForm onDone={entered} />;
+  return <Shell tab={tab} setTab={setTab} login={login} logout={logout} selected={selected} setSelected={setSelected} />;
+}
+
+type Health = 'ok' | 'down' | 'load';
+
+function Shell({ tab, setTab, login, logout, selected, setSelected }: { tab: Tab; setTab: (t: Tab) => void; login: string; logout: () => void; selected: Map<number, string>; setSelected: (m: Map<number, string>) => void }) {
+  const [menu, setMenu] = useState(false);
+  const [nq, setNq] = useState('');
+  const [users, setUsers] = useState<number | null>(null);
+  const [health, setHealth] = useState<Health>('load');
+  const [rev, setRev] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => { adm.stats().then((s) => setUsers(s.users)).catch(() => {}); }, [rev]);
+  useEffect(() => {
+    const ping = () => req('GET', '/health').then(() => setHealth('ok')).catch(() => setHealth('down'));
+    ping(); const t = setInterval(ping, 30000); return () => clearInterval(t);
+  }, []);
+  useEffect(() => { document.title = `${TITLES[tab]} · Lingo Cat`; }, [tab]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setMenu(true); setTimeout(() => search.current?.focus(), 0); }
+      if (e.key === 'Escape') setMenu(false);
+    };
+    document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
+  }, []);
+
+  const open = (t: Tab) => { setTab(t); setMenu(false); setNq(''); mainRef.current?.scrollTo?.(0, 0); };
+  const badge = (t: Tab) => (t === 'users' && users !== null ? users : t === 'broadcast' && selected.size ? selected.size : null);
+  const needle = nq.trim().toLowerCase();
+  const found = GROUPS.flatMap((g) => g.items).filter(([, l]) => l.toLowerCase().includes(needle));
+  const item = ([k, l, I]: [Tab, string, LucideIcon]) => (
+    <li key={k}>
+      <button type="button" className={`adm-nav${tab === k ? ' is-on' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => open(k)}>
+        <I size={18} aria-hidden /><span>{l}</span>
+        {badge(k) !== null && <span className="adm-badge" aria-label={`${badge(k)}`}>{badge(k)! > 999 ? '999+' : badge(k)}</span>}
+      </button>
+    </li>
+  );
+
   return (
     <div className="adm">
-      <header className="a-head">
-        <b>Админка</b>
-        <span className="a-links"><a href={APP_BASE}>В приложение</a><button className="ghost" onClick={logout}>Выйти</button></span>
-      </header>
-      <nav className="a-tabs">
-        {TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : 'ghost'} onClick={() => setTab(k)}>{l}</button>)}
-      </nav>
-      <main>
-        {tab === 'stats' && <Stats />}
-        {tab === 'content' && <Content />}
-        {tab === 'vocab' && <VocabTab />}
-        {tab === 'users' && <Users selected={selected} setSelected={setSelected} />}
-        {tab === 'broadcast' && <Broadcast selected={selected} clear={() => setSelected(new Map())} />}
-        {tab === 'account' && <Account onLogout={logout} />}
-      </main>
-    </div>
-  );
-}
-
-function Stats() {
-  const [s, setS] = useState<Awaited<ReturnType<typeof adm.stats>> | null>(null);
-  useEffect(() => { adm.stats().then(setS); }, []);
-  if (!s) return <p className="hint">Загрузка…</p>;
-  const items: [string, number][] = [['Пользователей', s.users], ['Активных за 7 дней', s.active7d], ['Уроков пройдено', s.lessonsCompleted], ['Premium', s.premium], ['Наград за рекламу', s.adRewards]];
-  return <div className="a-grid">{items.map(([l, n]) => <div className="card center" key={l}><b className="big2">{n}</b><div className="hint">{l}</div></div>)}</div>;
-}
-
-type Sel = { selected: Map<number, string>; setSelected: (m: Map<number, string>) => void };
-
-function Users({ selected, setSelected }: Sel) {
-  const [q, setQ] = useState('');
-  const [items, setItems] = useState<AdminUser[]>([]);
-  const [total, setTotal] = useState(0);
-  const [days, setDays] = useState('30');
-  const [err, setErr] = useState('');
-  const load = useCallback(async (append = false, from = 0) => {
-    try { const r = await adm.users(q, from); setTotal(r.total); setItems((c) => append ? [...c, ...r.items] : r.items); } catch (e) { setErr(errText(e)); }
-  }, [q]);
-  useEffect(() => { const t = setTimeout(() => load(), 250); return () => clearTimeout(t); }, [load]);
-  const act = async (f: () => Promise<unknown>) => { try { await f(); setErr(''); load(); } catch (e) { setErr(errText(e)); } };
-  const toggle = (u: AdminUser) => { const m = new Map(selected); m.has(u.id) ? m.delete(u.id) : m.set(u.id, u.username ?? u.firstName ?? String(u.tgId)); setSelected(m); };
-  return (
-    <div>
-      <input placeholder="Поиск: имя, @username или Telegram ID" value={q} onChange={(e) => setQ(e.target.value)} />
-      <p className="hint">Найдено: {total}. Выбрано для рассылки: {selected.size}</p>
-      {err && <p className="a-err">{err}</p>}
-      {items.map((u) => (
-        <div className="card" key={u.id}>
-          <label className="a-line"><input type="checkbox" checked={selected.has(u.id)} onChange={() => toggle(u)} />
-            <b className="a-grow">{u.firstName ?? '—'} {u.username && <span className="hint">@{u.username}</span>}</b></label>
-          <div className="hint">ID {u.tgId} · XP {u.xp} · серия {u.streak} · был {u.lastActiveDate ?? '—'}{u.muted ? ' · без напоминаний' : ''}</div>
-          <div className="a-line" style={{ marginTop: 8 }}>
-            {u.premiumUntil
-              ? <><span className="a-grow">Premium до {new Date(u.premiumUntil).toLocaleDateString('ru-RU')}</span><button className="ghost" onClick={() => act(() => adm.revoke(u.id))}>Снять</button></>
-              : <span className="a-grow hint">Без premium</span>}
-            <input className="a-days" type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} aria-label="Дней" />
-            <button onClick={() => act(() => adm.grant(u.id, Number(days)))}>Выдать</button>
+      <a className="adm-skip" href="#adm-main">К содержимому</a>
+      <div className="adm-shell">
+        {menu && <div className="adm-sheet-bg adm-sheet-bg--menu" onClick={() => setMenu(false)} aria-hidden />}
+        <aside className={`adm-side${menu ? ' is-open' : ''}`} aria-label="Меню админки">
+          <div className="adm-brand"><span className="adm-logo" aria-hidden><Cat size={20} /></span>Lingo Cat</div>
+          <label className="adm-search">
+            <Search size={16} aria-hidden />
+            <input ref={search} type="search" value={nq} onChange={(e) => setNq(e.target.value)} placeholder="Поиск" aria-label="Поиск по разделам"
+              onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) open(found[0][0]); }} />
+            <kbd aria-hidden><Command size={10} />K</kbd>
+          </label>
+          <nav className="adm-navwrap" aria-label="Разделы">
+            {needle
+              ? <ul>{found.map(item)}{!found.length && <li className="adm-note adm-pad-s">Ничего не найдено</li>}</ul>
+              : GROUPS.map((g) => (
+                <div key={g.title} className="adm-group">
+                  <h3>{g.title}</h3>
+                  <ul>
+                    {g.items.map(item)}
+                    {g.title === 'Общее' && <li><button type="button" className="adm-nav adm-nav--out" onClick={logout}><LogOut size={18} aria-hidden /><span>Выйти</span></button></li>}
+                  </ul>
+                </div>
+              ))}
+          </nav>
+          <div className="adm-srv">
+            <b><i className={`adm-led adm-led--${health}`} aria-hidden />Сервер: {health === 'ok' ? 'работает' : health === 'down' ? 'не отвечает' : 'проверка…'}</b>
+            <p>Пользовательское приложение открывается отдельно.</p>
+            <a className="adm-btn adm-btn--accent adm-btn--block" href={APP_BASE}><ExternalLink size={16} aria-hidden />Открыть приложение</a>
           </div>
+        </aside>
+        <div className="adm-body">
+          <header className="adm-top">
+            <button type="button" className="adm-icon-btn adm-burger" onClick={() => setMenu(true)} aria-label="Открыть меню"><Menu size={18} /></button>
+            <h1>Добро пожаловать, {login || 'админ'} <span aria-hidden>👋</span></h1>
+            <div className="adm-top-r">
+              <button type="button" className="adm-icon-btn" onClick={() => setRev(rev + 1)} aria-label="Обновить данные"><RefreshCw size={16} /></button>
+              <a className="adm-icon-btn" href={APP_BASE} aria-label="Открыть приложение" title="Открыть приложение"><ExternalLink size={16} /></a>
+              <button type="button" className="adm-user" onClick={() => open('account')} aria-label="Аккаунт">
+                <Avatar text={login || 'A'} size={36} />
+                <span><b>{login || 'admin'}</b><small>Администратор</small></span>
+              </button>
+            </div>
+          </header>
+          <main className="adm-main" id="adm-main" ref={mainRef} tabIndex={-1}>
+            <div key={tab + rev} className="adm-view">
+              {tab === 'stats' && <Dashboard go={open} />}
+              {tab === 'content' && <Content />}
+              {tab === 'vocab' && <VocabTab />}
+              {tab === 'users' && <Users selected={selected} setSelected={setSelected} />}
+              {tab === 'broadcast' && <Broadcast selected={selected} clear={() => setSelected(new Map())} />}
+              {tab === 'account' && <Account onLogout={logout} />}
+            </div>
+          </main>
         </div>
-      ))}
-      {items.length < total && <button className="ghost block" onClick={() => load(true, items.length)}>Ещё</button>}
-    </div>
-  );
-}
-
-function Broadcast({ selected, clear }: { selected: Map<number, string>; clear: () => void }) {
-  const [text, setText] = useState('');
-  const [mode, setMode] = useState<'all' | 'sel'>(selected.size ? 'sel' : 'all');
-  const [job, setJob] = useState<Awaited<ReturnType<typeof adm.broadcastState>> | null>(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    if (!job || job.done) return;
-    const t = setInterval(() => adm.broadcastState().then(setJob).catch(() => {}), 1000);
-    return () => clearInterval(t);
-  }, [job]);
-  const send = async () => {
-    const n = mode === 'sel' ? selected.size : 'всем';
-    if (mode === 'sel' && !selected.size) return setErr('Никто не выбран: отметьте пользователей во вкладке «Пользователи»');
-    if (!confirm(`Отправить сообщение (${n})?`)) return;
-    try { setJob(await adm.broadcast(text, mode === 'sel' ? [...selected.keys()] : undefined)); setErr(''); } catch (e) { setErr(errText(e)); }
-  };
-  return (
-    <div className="a-form">
-      <label>Текст сообщения<textarea rows={6} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} /></label>
-      <label className="a-line"><input type="radio" checked={mode === 'all'} onChange={() => setMode('all')} /> Всем пользователям</label>
-      <label className="a-line"><input type="radio" checked={mode === 'sel'} onChange={() => setMode('sel')} /> Выбранным ({selected.size})
-        {selected.size > 0 && <button className="ghost" onClick={clear}>сбросить</button>}</label>
-      {err && <p className="a-err">{err}</p>}
-      <button disabled={!text.trim() || (!!job && !job.done)} onClick={send}>Отправить</button>
-      {job && <p className="hint">Отправлено {job.sent} из {job.total}, ошибок {job.failed}{job.done ? ' · готово' : '…'}</p>}
+      </div>
     </div>
   );
 }

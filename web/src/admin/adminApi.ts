@@ -22,14 +22,24 @@ export const adm = {
   create: (kind: string, body: unknown) => req<any>('POST', `/admin/${kind}`, body),
   update: (kind: string, id: number, body: unknown) => req<any>('PATCH', `/admin/${kind}/${id}`, body),
   remove: (kind: string, id: number) => req<any>('DELETE', `/admin/${kind}/${id}`),
-  vocab: (q: string, offset: number) => req<{ total: number; items: Vocab[] }>('GET', `/admin/vocab?q=${encodeURIComponent(q)}&offset=${offset}&limit=30`),
-  users: (q: string, offset: number) => req<{ total: number; items: AdminUser[] }>('GET', `/admin/users?q=${encodeURIComponent(q)}&offset=${offset}&limit=30`),
+  vocab: (q: string, offset: number, limit = 30) => req<{ total: number; items: Vocab[] }>('GET', `/admin/vocab?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`),
+  users: (q: string, offset: number, limit = 30) => req<{ total: number; items: AdminUser[] }>('GET', `/admin/users?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`),
   grant: (id: number, days: number) => req<any>('POST', `/admin/users/${id}/premium`, { days }),
   revoke: (id: number) => req<any>('DELETE', `/admin/users/${id}/premium`),
   upload: (file: File) => { const f = new FormData(); f.append('file', file); return req<{ url: string }>('POST', '/admin/audio', f); },
   broadcast: (text: string, userIds?: number[]) => req<any>('POST', '/admin/broadcast', { text, userIds }),
   broadcastState: () => req<{ total: number; sent: number; failed: number; done: boolean }>('GET', '/admin/broadcast'),
 };
+
+// Все страницы списка подряд (для фильтров, сортировки и экспорта на клиенте); предел защищает от бесконечного цикла
+export async function loadAll<T>(page: (offset: number, limit: number) => Promise<{ total: number; items: T[] }>, limit: number, cap = 5000): Promise<T[]> {
+  const out: T[] = [];
+  for (;;) {
+    const r = await page(out.length, limit);
+    out.push(...r.items);
+    if (!r.items.length || out.length >= r.total || out.length >= cap) return out;
+  }
+}
 
 export const errText = (e: any) => {
   const d = e?.data;

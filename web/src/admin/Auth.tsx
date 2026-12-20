@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from 'react';
+import { Cat } from 'lucide-react';
 import { adm, errText } from './adminApi';
+import { Err, Field } from './ui';
+import './admin.css';
+
+const Brand = () => <div className="adm-brand adm-brand--big"><span className="adm-logo" aria-hidden><Cat size={22} /></span>Lingo Cat</div>;
 
 // Вход по логину и паролю
 export function LoginForm({ onDone }: { onDone: () => void }) {
@@ -14,18 +19,16 @@ export function LoginForm({ onDone }: { onDone: () => void }) {
     finally { setBusy(false); }
   };
   return (
-    <div className="adm"><form className="card a-login" onSubmit={submit}>
-      <div className="a-logo" aria-hidden>🐱</div>
-      <h2>Вход в админку</h2>
-      <label>Логин
+    <div className="adm adm-auth"><form className="adm-card adm-login" onSubmit={submit}>
+      <Brand />
+      <h1>Вход в админку</h1>
+      <Field label="Логин">
         <input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required
           value={login} onChange={(e) => setLogin(e.target.value)} />
-      </label>
-      <label>Пароль
-        <input name="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-      </label>
-      {err && <p className="a-err" role="alert">{err}</p>}
-      <button type="submit" disabled={busy || !login || !password}>{busy ? 'Входим…' : 'Войти'}</button>
+      </Field>
+      <Field label="Пароль"><input name="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+      <Err>{err}</Err>
+      <button type="submit" className="adm-btn adm-btn--accent adm-btn--block" disabled={busy || !login || !password}>{busy ? 'Входим…' : 'Войти'}</button>
     </form></div>
   );
 }
@@ -48,27 +51,21 @@ export function SetupForm({ available, onDone }: { available: boolean; onDone: (
     finally { setBusy(false); }
   };
   return (
-    <div className="adm"><form className="card a-login" onSubmit={submit}>
-      <div className="a-logo" aria-hidden>🐱</div>
-      <h2>Первоначальная настройка</h2>
+    <div className="adm adm-auth"><form className="adm-card adm-login" onSubmit={submit}>
+      <Brand />
+      <h1>Первоначальная настройка</h1>
       {!available
-        ? <p className="a-err">Код установки не создан: проверьте журнал службы и права на папку файла кода, затем перезапустите сервер.</p>
-        : <p className="hint">Код установки лежит на сервере в файле <code>~/lingocat-ops/setup_code</code>. После создания аккаунта файл удаляется.</p>}
-      <label>Код установки
-        <input name="setup-code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required value={code} onChange={(e) => setCode(e.target.value)} />
-      </label>
-      <label>Логин
+        ? <p className="adm-err">Код установки не создан: проверьте журнал службы и права на папку файла кода, затем перезапустите сервер.</p>
+        : <p className="adm-note">Код установки лежит на сервере в файле <code>~/lingocat-ops/setup_code</code>. После создания аккаунта файл удаляется.</p>}
+      <Field label="Код установки"><input name="setup-code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+      <Field label="Логин">
         <input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={32}
           value={login} onChange={(e) => setLogin(e.target.value)} />
-      </label>
-      <label>Пароль (не короче 12 символов)
-        <input name="new-password" type="password" autoComplete="new-password" required minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} />
-      </label>
-      <label>Пароль ещё раз
-        <input name="new-password2" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
-      </label>
-      {err && <p className="a-err" role="alert">{err}</p>}
-      <button type="submit" disabled={busy || !available}>{busy ? 'Создаём…' : 'Создать аккаунт'}</button>
+      </Field>
+      <Field label="Пароль (не короче 12 символов)"><input name="new-password" type="password" autoComplete="new-password" required minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+      <Field label="Пароль ещё раз"><input name="new-password2" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
+      <Err>{err}</Err>
+      <button type="submit" className="adm-btn adm-btn--accent adm-btn--block" disabled={busy || !available}>{busy ? 'Создаём…' : 'Создать аккаунт'}</button>
     </form></div>
   );
 }
