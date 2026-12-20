@@ -18,7 +18,7 @@ export async function req<T>(method: string, path: string, body?: unknown | Form
   const form = body instanceof FormData;
   const res = await fetch(BASE + path, {
     method,
-    headers: { ...(form ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { ...(form || body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
